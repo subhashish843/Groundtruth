@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime
 from typing import Any, Mapping
@@ -13,6 +14,22 @@ try:
 except ImportError:  # pragma: no cover
     psycopg = None  # type: ignore
     dict_row = None  # type: ignore
+
+
+def _sanitize_json_value(value: Any) -> Any:
+    """Replace non-finite floats (NaN, Inf) with None so PostgreSQL JSONB accepts them."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, Mapping):
+        return {k: _sanitize_json_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_sanitize_json_value(item) for item in value]
+    return value
+
+
+def _safe_json_dumps(data: Mapping[str, Any]) -> str:
+    """Serialize a mapping to strict RFC 8259 JSON without NaN/Infinity tokens."""
+    return json.dumps(_sanitize_json_value(dict(data)), allow_nan=False)
 
 
 class AppRepository:
@@ -198,12 +215,12 @@ class AppRepository:
                     {
                         "ticker": ticker,
                         "query": query,
-                        "bull": json.dumps(dict(bull_thesis)),
-                        "bear": json.dumps(dict(bear_thesis)),
-                        "risk_state": json.dumps(dict(risk_state)),
-                        "judge": json.dumps(dict(judge_json)),
+                        "bull": _safe_json_dumps(bull_thesis),
+                        "bear": _safe_json_dumps(bear_thesis),
+                        "risk_state": _safe_json_dumps(risk_state),
+                        "judge": _safe_json_dumps(judge_json),
                         "citations": citations_text,
-                        "risk_decision": json.dumps(dict(risk_decision)),
+                        "risk_decision": _safe_json_dumps(risk_decision),
                         "formatted": formatted_response,
                     },
                 )

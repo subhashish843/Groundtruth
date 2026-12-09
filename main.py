@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any, Callable, Literal
 
@@ -272,10 +273,15 @@ def create_app(
         resolved_price = None
         quote = (market_doc.payload or {}).get("quote") or {}
         history = (market_doc.payload or {}).get("history") or []
-        if quote.get("last_price"):
-            resolved_price = float(quote["last_price"])
-        elif history and history[-1].get("Close"):
-            resolved_price = float(history[-1]["Close"])
+        for raw_price in (
+            quote.get("last_price"),
+            history[-1].get("Close") if history else None,
+        ):
+            if raw_price:
+                candidate = float(raw_price)
+                if math.isfinite(candidate):
+                    resolved_price = candidate
+                    break
 
         risk_decision = controller.evaluate_and_execute(
             verdict,
