@@ -1,0 +1,9 @@
+[project]
+name = "retail-investment-backbone"
+version = "0.1.0"
+description = "Paper-only retail investment data backbone and isolated ingestion worker"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
