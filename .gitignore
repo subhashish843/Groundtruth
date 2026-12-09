@@ -7,3 +7,4 @@ __pycache__/
 pgdata/
 *.pdf
 !tests/fixtures/*.pdf
+!tests/shock_fixtures/*.pdf

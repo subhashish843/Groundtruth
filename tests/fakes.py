@@ -17,6 +17,7 @@ class InMemoryRepo:
         self.evidence_cards: list[dict[str, Any]] = []
         self.portfolio_state: list[dict[str, Any]] = []
         self.verification_queue: list[dict[str, Any]] = []
+        self.audit_logs: list[dict[str, Any]] = []
 
     def healthcheck(self) -> bool:
         return True
@@ -106,4 +107,25 @@ class InMemoryRepo:
             "updated_at": now,
         }
         self.verification_queue.append(row)
+        return dict(row)
+
+    def insert_audit_log(
+        self,
+        *,
+        event: str,
+        file_hash: str | None,
+        detected_string: str | None,
+        action: str,
+        details: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        row = {
+            "audit_id": str(uuid.uuid4()),
+            "event": event,
+            "file_hash": file_hash,
+            "detected_string": detected_string,
+            "action": action,
+            "details": dict(details or {}),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        self.audit_logs.append(row)
         return dict(row)

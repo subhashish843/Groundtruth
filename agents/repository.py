@@ -48,7 +48,7 @@ class AgentRepository:
         if card_ids is not None and len(card_ids) == 0:
             return []
 
-        clauses = ["status <> 'injected'"]
+        clauses = ["status != 'injected'"]
         params: dict[str, Any] = {"limit": max(1, min(limit, 1000))}
 
         if include_flagged_unverified:
@@ -136,3 +136,15 @@ class AgentRepository:
             if full_ticker in haystack or (base_symbol and base_symbol in haystack):
                 matched.append(row)
         return matched
+
+    def is_crisis_mode_active(self) -> bool:
+        """Read global_state crisis_mode flag from PostgreSQL."""
+        sql = "SELECT value_json FROM global_state WHERE key = 'crisis_mode'"
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                row = cur.fetchone()
+                if row is None:
+                    return False
+                val = row["value_json"] or {}
+                return bool(val.get("active", False))

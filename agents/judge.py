@@ -78,6 +78,7 @@ class JudgeAgent:
         local_statuses: dict[str, str],
         risk_state: RiskState | None,
         pending_verifications: list[dict[str, Any]],
+        global_crisis_active: bool = False,
     ) -> JudgeVerdict:
         # 1. Hard check: reject if ANY key_driver (or contradiction) cites status='injected'
         driver_card_ids = [cid for drv in verdict.key_drivers for cid in drv.cards]
@@ -110,20 +111,23 @@ class JudgeAgent:
         validate_cited_cards(driver_card_ids, allowed_ids, self.repo, context="JudgeAgent.key_drivers")
         validate_cited_cards(contradiction_card_ids, allowed_ids, self.repo, context="JudgeAgent.contradictions")
 
-        # 2. Hard check: crisis or pending verification_queue -> cap confidence_pct <= 40 and require BREAKING UNVERIFIED
-        is_crisis = verdict.shock_status == "crisis" or (
-            risk_state is not None and risk_state.crisis_mode_active
+        # 2. Hard check: global crisis_mode -> cap confidence at 30%; shock/pending -> cap at 40% & require BREAKING UNVERIFIED
+        is_crisis = (
+            global_crisis_active
+            or verdict.shock_status == "crisis"
+            or (risk_state is not None and risk_state.crisis_mode_active)
         )
         has_pending = len(pending_verifications) > 0
 
         if is_crisis or has_pending:
             new_shock = verdict.shock_status
-            if risk_state is not None and risk_state.crisis_mode_active:
+            if global_crisis_active or (risk_state is not None and risk_state.crisis_mode_active):
                 new_shock = "crisis"
             elif has_pending and new_shock == "verified":
                 new_shock = "unverified"
 
-            capped_confidence = min(verdict.forecast.confidence_pct, 40)
+            max_confidence = 30 if global_crisis_active else 40
+            capped_confidence = min(verdict.forecast.confidence_pct, max_confidence)
             target_desc = verdict.forecast.target_description
             if "BREAKING UNVERIFIED" not in target_desc:
                 target_desc = f"[BREAKING UNVERIFIED] {target_desc}"
@@ -168,9 +172,12 @@ class JudgeAgent:
                 raise InjectedCardViolation(f"Upstream thesis cited injected card_id={cid!r}")
 
         pending_verifications = self.repo.fetch_pending_verifications(ticker=ticker)
+        global_crisis_active = bool(getattr(self.repo, "is_crisis_mode_active", lambda: False)())
 
         context_payload = {
             "ticker": ticker,
+            "global_crisis_mode": global_crisis_active,
+            "crisis_confidence_cap_pct": 30 if global_crisis_active else None,
             "bull_thesis": bull_thesis.model_dump(mode="json"),
             "bear_thesis": bear_thesis.model_dump(mode="json"),
             "risk_state": risk_state.model_dump(mode="json") if risk_state else None,
@@ -200,4 +207,5 @@ class JudgeAgent:
             local_statuses=local_statuses,
             risk_state=risk_state,
             pending_verifications=pending_verifications,
+            global_crisis_active=global_crisis_active,
         )

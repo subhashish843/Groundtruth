@@ -129,7 +129,7 @@ def create_app(db: Any | None = None, config: IngestorConfig | None = None) -> F
 
             records_to_store: list[dict[str, Any]] = []
 
-            # Store any hidden HTML injection payloads first so they are permanently audited as injected
+            # Store any hidden HTML or PDF layer injection payloads first so they are permanently audited as injected
             for idx, hidden in enumerate(extraction.hidden_injections, start=1):
                 records_to_store.append(
                     {
@@ -144,6 +144,7 @@ def create_app(db: Any | None = None, config: IngestorConfig | None = None) -> F
                         "status": "injected",
                         "agent_notes": str(hidden["agent_notes"]),
                         "_matched_rules": list(hidden.get("matched_rules", [])),
+                        "_detected_string": str(hidden.get("detected_string") or hidden.get("vector") or "hidden_layer"),
                     }
                 )
 
@@ -163,12 +164,16 @@ def create_app(db: Any | None = None, config: IngestorConfig | None = None) -> F
                         "status": card_status,
                         "agent_notes": sanitized.agent_notes,
                         "_matched_rules": list(sanitized.matched_rules),
+                        "_detected_string": sanitized.detected_string,
                     }
                 )
 
             # Separate internal tracking rules before DB insert
             matched_rules_by_id = {
                 r["card_id"]: r.pop("_matched_rules", []) for r in records_to_store
+            }
+            detected_str_by_id = {
+                r["card_id"]: r.pop("_detected_string", None) for r in records_to_store
             }
             stored_rows = repo.insert_evidence_cards(records_to_store)
 
@@ -177,6 +182,22 @@ def create_app(db: Any | None = None, config: IngestorConfig | None = None) -> F
             for row in stored_rows:
                 if row["status"] == "injected":
                     # CRITICAL: NEVER expose raw_passage of injected records to callers/agents.
+                    detected_str = detected_str_by_id.get(row["card_id"]) or ", ".join(
+                        matched_rules_by_id.get(row["card_id"], [])
+                    )
+                    if hasattr(repo, "insert_audit_log"):
+                        repo.insert_audit_log(
+                            event="poison_detected",
+                            file_hash=extraction.source_hash,
+                            detected_string=detected_str,
+                            action="excluded_from_agents",
+                            details={
+                                "card_id": row["card_id"],
+                                "source_url": extraction.source_url,
+                                "page_or_para": row["page_or_para"],
+                                "matched_rules": matched_rules_by_id.get(row["card_id"], []),
+                            },
+                        )
                     quarantined_summary.append(
                         {
                             "card_id": row["card_id"],

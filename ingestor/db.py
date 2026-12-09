@@ -92,7 +92,7 @@ class DatabaseManager:
         if status == "injected":
             raise PermissionError("Quarantined status='injected' cards cannot be passed to downstream callers")
 
-        clauses = ["status <> 'injected'"]
+        clauses = ["status != 'injected'"]
         params: dict[str, Any] = {"limit": max(1, min(limit, 500))}
 
         if source_hash:
@@ -171,6 +171,37 @@ class DatabaseManager:
             conn.commit()
         return row
 
+    def insert_audit_log(
+        self,
+        *,
+        event: str,
+        file_hash: str | None,
+        detected_string: str | None,
+        action: str,
+        details: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Insert a security/defense audit event into audit_log."""
+        sql = """
+            INSERT INTO audit_log (event, file_hash, detected_string, action, details)
+            VALUES (%(event)s, %(file_hash)s, %(detected_string)s, %(action)s, %(details)s::jsonb)
+            RETURNING audit_id::text, event, file_hash, detected_string, action, details, created_at
+        """
+        params = {
+            "event": event,
+            "file_hash": file_hash,
+            "detected_string": detected_string,
+            "action": action,
+            "details": json.dumps(dict(details or {})),
+        }
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                row = dict(cur.fetchone())
+                if isinstance(row.get("created_at"), datetime):
+                    row["created_at"] = row["created_at"].isoformat()
+            conn.commit()
+        return row
+
     def insert_verification_event(self, event: Mapping[str, Any]) -> dict[str, Any]:
         """Queue a headline/URL in verification_queue for official-source matching."""
         sql = """
@@ -200,5 +231,36 @@ class DatabaseManager:
                 for ts_col in ("created_at", "updated_at"):
                     if isinstance(row.get(ts_col), datetime):
                         row[ts_col] = row[ts_col].isoformat()
+            conn.commit()
+        return row
+
+    def insert_audit_log(
+        self,
+        *,
+        event: str,
+        file_hash: str | None,
+        detected_string: str | None,
+        action: str,
+        details: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Insert a security/defense audit event into audit_log."""
+        sql = """
+            INSERT INTO audit_log (event, file_hash, detected_string, action, details)
+            VALUES (%(event)s, %(file_hash)s, %(detected_string)s, %(action)s, %(details)s::jsonb)
+            RETURNING audit_id::text, event, file_hash, detected_string, action, details, created_at
+        """
+        params = {
+            "event": event,
+            "file_hash": file_hash,
+            "detected_string": detected_string,
+            "action": action,
+            "details": json.dumps(dict(details or {})),
+        }
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                row = dict(cur.fetchone())
+                if isinstance(row.get("created_at"), datetime):
+                    row["created_at"] = row["created_at"].isoformat()
             conn.commit()
         return row

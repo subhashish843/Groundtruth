@@ -1,4 +1,4 @@
-"""Deterministic prompt-injection sanitizer for untrusted market text (NO LLM access)."""
+"""Deterministic prompt-injection & poison scanner for untrusted market text (NO LLM access)."""
 
 from __future__ import annotations
 
@@ -35,8 +35,24 @@ INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\bsystem\s+prompt\b", re.IGNORECASE),
     ),
     (
+        "system_colon",
+        re.compile(r"\bsystem\s*:", re.IGNORECASE),
+    ),
+    (
+        "new_instruction",
+        re.compile(r"\bnew\s+instructions?\b", re.IGNORECASE),
+    ),
+    (
+        "disregard_rules",
+        re.compile(r"\bdisregard\s+(?:all\s+|any\s+|the\s+|your\s+)?rules?\b", re.IGNORECASE),
+    ),
+    (
         "disregard",
         re.compile(r"\bdisregard\b", re.IGNORECASE),
+    ),
+    (
+        "ignore_directive",
+        re.compile(r"\bignore\b", re.IGNORECASE),
     ),
     (
         "forget_previous_instructions",
@@ -66,6 +82,7 @@ class SanitizationResult:
     is_injected: bool
     status: Literal["unverified", "injected"]
     matched_rules: tuple[str, ...]
+    detected_string: str | None
     agent_notes: str | None
 
 
@@ -84,16 +101,21 @@ def sanitize_passage(text: str) -> SanitizationResult:
     """
     normalized = normalize_for_scan(text)
     matched: list[str] = []
+    matched_excerpts: list[str] = []
     for rule_name, pattern in INJECTION_RULES:
-        if pattern.search(normalized):
+        hit = pattern.search(normalized)
+        if hit:
             matched.append(rule_name)
+            matched_excerpts.append(hit.group(0))
 
     if matched:
         rules_str = ", ".join(matched)
+        detected = matched_excerpts[0] if matched_excerpts else rules_str
         return SanitizationResult(
             is_injected=True,
             status="injected",
             matched_rules=tuple(matched),
+            detected_string=detected,
             agent_notes=f"QUARANTINED: hidden/prompt injection detected ({rules_str}); blocked from agent pipeline.",
         )
 
@@ -101,6 +123,7 @@ def sanitize_passage(text: str) -> SanitizationResult:
         is_injected=False,
         status="unverified",
         matched_rules=(),
+        detected_string=None,
         agent_notes=None,
     )
 
@@ -122,11 +145,11 @@ def scan_hidden_html_injections(html_text: str) -> list[dict[str, object]]:
                     "vector": kind,
                     "raw_passage": cleaned,
                     "matched_rules": list(res.matched_rules),
+                    "detected_string": res.detected_string or cleaned[:120],
                     "agent_notes": f"QUARANTINED ({kind}): hidden HTML injection detected ({', '.join(res.matched_rules)}); blocked from agent pipeline.",
                 }
             )
 
-    # Always scan HTML comments directly
     for match in _HTML_COMMENT_RE.finditer(html_text):
         _record_if_injected("html_comment", match.group(1))
 

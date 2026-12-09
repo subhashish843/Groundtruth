@@ -202,6 +202,22 @@ class RiskController:
         target_norm = ticker.strip().upper()
         ticker_open = [p for p in open_positions if str(p["ticker"]).strip().upper() == target_norm]
 
+        # Global crisis halt (triggered via defense.trigger_crisis): freeze execution immediately
+        global_crisis_active = bool(getattr(self.repo, "is_crisis_mode_active", lambda: False)())
+        if global_crisis_active:
+            return RiskDecision(
+                action="BLOCKED",
+                trade_action="NONE",
+                rule="crisis_mode_active",
+                reason="crisis_mode_active",
+                ticker=ticker,
+                sector=sector,
+                price=resolved_price,
+                price_source=resolved_source,
+                drawdown_pct=resolved_drawdown,
+                details="Global crisis_mode is active; RiskController EXECUTE actions halted with zero portfolio change.",
+            )
+
         # Rule c: Max drawdown 15% (if breached, reduce ALL open positions by 30%)
         if resolved_drawdown > MAX_DRAWDOWN_PCT:
             if open_positions:

@@ -90,6 +90,18 @@ class ForecastRepository:
                     results.append(item)
                 return results
 
+    def is_crisis_mode_active(self) -> bool:
+        """Read global_state crisis_mode flag from PostgreSQL."""
+        sql = "SELECT value_json FROM global_state WHERE key = 'crisis_mode'"
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                row = cur.fetchone()
+                if row is None:
+                    return False
+                val = row["value_json"] or {}
+                return bool(val.get("active", False))
+
     def apply_portfolio_writes(
         self,
         *,
