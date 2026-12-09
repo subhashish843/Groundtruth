@@ -1,5 +1,6 @@
-# Combined workspace dependencies (data backbone, ingestor, source clients, tests - NO LLM SDKs)
+# Combined workspace dependencies (data backbone, ingestor, source clients, tests - NO LLM SDKs in ingestor)
 -r ingestor/requirements.txt
+pydantic>=2.7.0
 waitress>=3.0.0
 yfinance>=0.2.40
 nsetools>=2.0.0
