@@ -136,15 +136,15 @@ class DatabaseManager:
         sql = """
             INSERT INTO portfolio_state (
                 ticker, position_pct, sector, entry_price,
-                entry_date, status, simulated, broker_mode, audit_metadata
+                entry_date, status, simulated, broker_mode, reason, audit_metadata
             )
             VALUES (
                 %(ticker)s, %(position_pct)s, %(sector)s, %(entry_price)s,
-                %(entry_date)s, %(status)s, %(simulated)s, %(broker_mode)s, %(audit_metadata)s::jsonb
+                %(entry_date)s, %(status)s, %(simulated)s, %(broker_mode)s, %(reason)s, %(audit_metadata)s::jsonb
             )
             RETURNING
                 position_id::text, ticker, position_pct::float8, sector,
-                entry_price::float8, entry_date, status, simulated, broker_mode, audit_metadata
+                entry_price::float8, entry_date, status, simulated, broker_mode, reason, audit_metadata
         """
         params = {
             "ticker": validated["ticker"],
@@ -155,6 +155,7 @@ class DatabaseManager:
             "status": validated.get("status", "open"),
             "simulated": True,
             "broker_mode": "PAPER_ONLY",
+            "reason": validated.get("reason"),
             "audit_metadata": json.dumps(validated.get("audit_metadata") or {"upstox_mode": "READ_ONLY"}),
         }
         with self._connect() as conn:
