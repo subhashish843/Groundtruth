@@ -1,6 +1,10 @@
-# Combined workspace dependencies (data backbone, ingestor, source clients, tests - NO LLM SDKs in ingestor)
+# Combined workspace dependencies (data backbone, ingestor, source clients, FastAPI, Streamlit, tests)
 -r ingestor/requirements.txt
 pydantic>=2.7.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+httpx>=0.27.0
+streamlit>=1.38.0
 waitress>=3.0.0
 yfinance>=0.2.40
 nsetools>=2.0.0

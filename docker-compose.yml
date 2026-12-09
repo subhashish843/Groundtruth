@@ -50,5 +50,55 @@ services:
       retries: 5
       start_period: 10s
 
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    container_name: groundtruth_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ingestor:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-retail_investment}
+      INGESTOR_URL: http://ingestor:8001
+      PAPER_ONLY: "true"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    container_name: groundtruth_ui
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-retail_investment}
+      API_BASE_URL: http://app:8000
+      PAPER_ONLY: "true"
+    command: ["streamlit", "run", "ui/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+    ports:
+      - "${UI_PORT:-8501}:8501"
+
 volumes:
   pgdata:

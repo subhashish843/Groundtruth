@@ -66,11 +66,15 @@ class TestMigrationsAndIsolation(unittest.TestCase):
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("postgres:", compose)
         self.assertIn("ingestor:", compose)
+        self.assertIn("app:", compose)
+        self.assertIn("ui:", compose)
         self.assertIn("container_name: ingestor", compose)
         self.assertIn('PAPER_ONLY: "true"', compose)
         self.assertIn('STRICT_NO_LLM_ENV: "true"', compose)
-        self.assertNotIn("OPENAI_API_KEY", compose)
-        self.assertNotIn("GEMINI_API_KEY", compose)
+
+        ingestor_block = compose.split("  ingestor:", 1)[1].split("  app:", 1)[0]
+        self.assertNotIn("OPENAI_API_KEY", ingestor_block)
+        self.assertNotIn("GEMINI_API_KEY", ingestor_block)
         self.assertNotIn("UPSTOX_API_KEY", compose)
 
 
